@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Jogo da Velha — Dark Cinza</title>
+
+<style>
+    :root{
+        --bg:#0d0d0d;
+        --card:#1a1a1a;
+        --gray1:#2a2a2a;
+        --gray2:#3a3a3a;
+        --accent:#6ee7b7;
+        --muted:#b5b5b5;
+    }
+
+    *{box-sizing:border-box}
+
+    body{
+        margin:0;
+        background:var(--bg);
+        font-family:Arial, sans-serif;
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        height:100vh;
+        color:#eee;
+    }
+
+    .container{
+        background:var(--card);
+        padding:30px;
+        border-radius:20px;
+        width:650px;
+        box-shadow:0 0 20px #000;
+    }
+
+    h1{
+        text-align:center;
+        margin:0 0 20px 0;
+        color:#fff;
+        font-size:28px;
+    }
+
+    /* TABULEIRO */
+    .board{
+        width:100%;
+        height:500px;
+        display:grid;
+        grid-template-columns:repeat(3,1fr);
+        grid-template-rows:repeat(3,1fr);
+        gap:15px;
+        margin-bottom:20px;
+    }
+
+    .cell{
+        background:var(--gray1);
+        border-radius:15px;
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        font-size:80px;
+        cursor:pointer;
+        transition:0.2s;
+        border:2px solid var(--gray2);
+    }
+
+    .cell:hover{
+        background:var(--gray2);
+        transform:scale(1.05);
+    }
+
+    .cell.disabled{
+        cursor:not-allowed;
+        opacity:0.85;
+    }
+
+    .mark-x{
+        color:#ff8f8f;
+        font-weight:bold;
+        animation:pop .2s forwards;
+    }
+
+    .mark-o{
+        color:var(--accent);
+        font-weight:bold;
+        animation:pop .2s forwards;
+    }
+
+    @keyframes pop{
+        0%{transform:scale(0);}
+        100%{transform:scale(1);}
+    }
+
+    /* BOTÕES */
+    .controls{
+        display:flex;
+        justify-content:space-between;
+        margin-bottom:20px;
+        gap:10px;
+    }
+
+    button{
+        background:var(--gray1);
+        border:none;
+        padding:14px 22px;
+        border-radius:12px;
+        cursor:pointer;
+        font-size:18px;
+        color:#fff;
+        transition:0.2s;
+        border:1px solid var(--gray2);
+    }
+
+    button:hover{
+        background:var(--gray2);
+    }
+
+    #status{
+        text-align:center;
+        margin-top:15px;
+        font-size:20px;
+        color:var(--muted);
+    }
+
+    /* PLACAR */
+    .scoreboard{
+        margin-top:25px;
+        background:var(--gray1);
+        padding:20px;
+        border-radius:15px;
+        text-align:center;
+        border:1px solid var(--gray2);
+    }
+
+    .scoreboard h2{
+        margin:0 0 10px 0;
+        color:#fff;
+        font-size:22px;
+    }
+
+    .scores{
+        display:flex;
+        justify-content:space-around;
+        margin-top:10px;
+    }
+
+    .score{
+        font-size:22px;
+        color:#fff;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+    <h1>Jogo da Velha — Dark & Cinza</h1>
+
+    <div class="controls">
+        <button id="reset">Reiniciar</button>
+        <button id="undo">Desfazer</button>
+        <button id="clear">Zerar Placar</button>
+    </div>
+
+    <div id="board" class="board"></div>
+
+    <div id="status">Vez de: <strong id="playerTurn">X</strong></div>
+
+    <div class="scoreboard">
+        <h2>Placar</h2>
+        <div class="scores">
+            <div class="score">X: <span id="scoreX">0</span></div>
+            <div class="score">O: <span id="scoreO">0</span></div>
+            <div class="score">Empates: <span id="scoreD">0</span></div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const board = document.getElementById("board");
+    const statusEl = document.getElementById("playerTurn");
+    const scoreX = document.getElementById("scoreX");
+    const scoreO = document.getElementById("scoreO");
+    const scoreD = document.getElementById("scoreD");
+
+    let grid = Array(9).fill("");
+    let turn = "X";
+    let enabled = true;
+    let history = [];
+    let scores = {X:0, O:0, D:0};
+
+    const wins = [
+        [0,1,2],[3,4,5],[6,7,8],
+        [0,3,6],[1,4,7],[2,5,8],
+        [0,4,8],[2,4,6]
+    ];
+
+    function start(){
+        board.innerHTML = "";
+        grid.forEach((v,i)=>{
+            const cell = document.createElement("div");
+            cell.classList.add("cell");
+            if(v){
+                const span = document.createElement("span");
+                span.className = (v==="X") ? "mark-x" : "mark-o";
+                span.innerText = v;
+                cell.appendChild(span);
+                cell.classList.add("disabled");
+            }
+            cell.addEventListener("click",()=>move(i));
+            board.appendChild(cell);
+        });
+    }
+
+    function move(i){
+        if(!enabled) return;
+        if(grid[i]) return;
+
+        grid[i] = turn;
+        history.push(i);
+        start();
+
+        const result = check();
+        if(result){
+            finish(result);
+            return;
+        }
+
+        turn = (turn==="X") ? "O" : "X";
+        statusEl.innerText = turn;
+    }
+
+    function check(){
+        for(const combo of wins){
+            const [a,b,c] = combo;
+            if(grid[a] && grid[a]===grid[b] && grid[a]===grid[c]){
+                return {winner:grid[a]};
+            }
+        }
+        if(grid.every(v=>v)) return {winner:null};
+        return null;
+    }
+
+    function finish(result){
+        enabled = false;
+        if(result.winner){
+            document.getElementById("status").innerHTML =
+                "Vitória de: <strong>" + result.winner + "</strong>";
+            scores[result.winner]++;
+        }else{
+            document.getElementById("status").innerHTML = "Empate!";
+            scores.D++;
+        }
+        updateScores();
+    }
+
+    function updateScores(){
+        scoreX.innerText = scores.X;
+        scoreO.innerText = scores.O;
+        scoreD.innerText = scores.D;
+    }
+
+    document.getElementById("reset").addEventListener("click",()=>{
+        grid = Array(9).fill("");
+        turn = "X";
+        enabled = true;
+        history = [];
+        statusEl.innerText = turn;
+        document.getElementById("status").innerText = "Vez de: ";
+        document.getElementById("status").appendChild(statusEl);
+        start();
+    });
+
+    document.getElementById("undo").addEventListener("click",()=>{
+        if(!history.length) return;
+        const last = history.pop();
+        grid[last] = "";
+        turn = (turn==="X") ? "O" : "X";
+        enabled = true;
+        statusEl.innerText = turn;
+        start();
+    });
+
+    document.getElementById("clear").addEventListener("click",()=>{
+        scores = {X:0,O:0,D:0};
+        updateScores();
+    });
+
+    start();
+</script>
+
+</body>
+</html>
